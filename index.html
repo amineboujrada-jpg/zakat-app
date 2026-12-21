@@ -1117,6 +1117,57 @@
     sub: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>`,
     set: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`
   };
+  // ---------- Valeur liée à une cellule Google Sheets ----------
+  // La feuille doit être partagée (« Tout le monde disposant du lien peut afficher »). Lecture directe, sans clé API.
+  const sheetLinkBox = (p, l) => `<details class="sheetlink"${l && l.url ? " open" : ""}><summary>Lier à une cellule Google Sheets</summary>
+    <label class="f" for="${p}LUrl">Lien de la feuille</label><input id="${p}LUrl" class="small" value="${esc(l ? l.url : "")}" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off">
+    <div class="two"><input id="${p}LSheet" class="small" value="${esc(l ? l.sheet : "Feuille1")}" placeholder="Onglet"><input id="${p}LCell" class="small" value="${esc(l ? l.cell : "")}" placeholder="Cellule, ex. B12"></div>
+    <div class="cur">Le montant est lu dans cette cellule à l'ouverture de l'app et remplace la valeur saisie.</div></details>`;
+  const linkFromForm = p => {
+    const el = $(p + "LUrl"); if (!el) return null;
+    const url = el.value.trim(); if (!url) return null;
+    return { url, sheet: $(p + "LSheet").value.trim() || "Feuille1", cell: $(p + "LCell").value.trim().toUpperCase() };
+  };
+  async function readSheetCell(l) {
+    const m = String(l.url || "").match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    if (!m) throw new Error("Lien Google Sheets invalide");
+    if (!/^[A-Z]{1,3}[0-9]{1,6}$/.test(l.cell || "")) throw new Error("Cellule invalide (ex. B12)");
+    const res = await fetch(`https://docs.google.com/spreadsheets/d/${m[1]}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(l.sheet || "Feuille1")}&range=${l.cell}`);
+    if (!res.ok) throw new Error("Feuille inaccessible (partage activé ?)");
+    const t = await res.text();
+    const data = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    if (data.status !== "ok") throw new Error("Feuille ou onglet introuvable");
+    const v = data.table?.rows?.[0]?.c?.[0]?.v;
+    if (v == null || v === "") throw new Error("La cellule liée est vide");
+    const n = typeof v === "number" ? v : parse(v);
+    if (!isFinite(n)) throw new Error("La cellule liée ne contient pas un montant");
+    return n;
+  }
+  // À l'ouverture : relit les cellules liées. Hors ligne ou en cas d'échec, la dernière valeur connue est gardée.
+  async function refreshLinks() {
+    if (!navigator.onLine) return;
+    const items = [
+      ...S.accounts.filter(a => a.link && a.link.url).map(a => ({ it: a, store: "accounts" })),
+      ...S.debts.filter(d => d.link && d.link.url).map(d => ({ it: d, store: "debts" }))
+    ];
+    let changed = false, failed = 0;
+    for (const { it, store } of items) {
+      try {
+        const v = await readSheetCell(it.link);
+        if (store === "debts" && it.kind === "credit" && !(it.monthly > 0)) continue;
+        const cents = store === "debts" && it.kind === "credit" ? it.monthly * Math.floor(v) : Math.round(v * 100);
+        if (cents === it.cents) continue;
+        const before = store === "accounts" ? valueRef(it) : 0;
+        it.cents = cents;
+        await put(store, it);
+        if (store === "accounts") await recordMove(todayIso(), valueRef(it) - before, "Solde mis à jour depuis la feuille : " + it.name);
+        changed = true;
+      } catch (e) { failed++; }
+    }
+    if (changed) { await loadAll(); renderAll(); }
+    if (failed) toast(`${failed} valeur(s) liée(s) non actualisée(s) : dernière valeur gardée`, true);
+  }
+
   function accountSheet(a) {
     const isNew = !a;
     const d = a ? Object.assign({}, a) : { id: uid(), type: "cash", name: "", cents: 0, currency: "EUR", grams: 0, carats: 24, usage: "savings", created: new Date().toISOString() };
@@ -1124,7 +1175,7 @@
     const draw = () => {
       const metal = d.type === "gold" || d.type === "silver";
       const unit = metal ? "g" : d.currency;
-      const opBox = isNew ? "" : `<label class="f">Modifier le ${metal ? "poids" : "solde"}</label>
+      const opBox = isNew ? "" : d.link && d.link.url ? `<div class="cur">Solde lu depuis ta feuille Google : <b>${money(d.cents, d.currency)}</b></div>` : `<label class="f">Modifier le ${metal ? "poids" : "solde"}</label>
         <div class="cur" style="margin:-2px 0 8px">${metal ? "Poids actuel" : "Solde actuel"} : <b>${metal ? String(a.grams).replace(".", ",") + " g" : money(a.cents, a.currency)}</b> · ${op === "add" ? `ajouter (${unit})` : op === "sub" ? `retirer (${unit})` : `nouveau ${metal ? "poids" : "solde"} (${unit})`}</div>
         <div class="opfield">
           <input id="fOp" inputmode="decimal" aria-label="Montant" placeholder="0,00" value="${opTyped != null ? esc(opTyped) : op === "set" ? (metal ? String(a.grams).replace(".", ",") : inputVal(a.cents)) : ""}">
@@ -1148,6 +1199,7 @@
         : isNew ? `<label class="f" for="fAmt">Solde</label><div class="two"><input id="fAmt" inputmode="decimal" placeholder="0,00" value="${inputVal(d.cents)}">
           <select id="fCur">${curOptions(d.currency)}</select></div>`
           : `<label class="f" for="fCur">Devise</label><select id="fCur">${curOptions(d.currency)}</select>`}
+        ${d.type === "cash" ? sheetLinkBox("f", d.link) : ""}
         <button class="toggle" id="fNoZ" type="button" aria-pressed="${!!d.noZakat}" style="display:flex;align-items:center;gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%;text-align:left;margin-bottom:6px">
           <span style="flex:none;width:24px;height:24px;border-radius:7px;border:2px solid var(--accent);display:grid;place-items:center;background:${d.noZakat ? "var(--accent)" : "transparent"};color:var(--accent-fg);font-weight:900">${d.noZakat ? "✓" : ""}</span>
           <span><b>Ne pas compter dans la zakat</b><small style="display:block;color:var(--muted);font-size:12.5px">Ex. compte de cotisations, argent qui n'est pas à toi</small></span></button>
@@ -1156,8 +1208,8 @@
         ${isNew ? "" : `<div class="row"><button class="btn danger" id="fDel">Supprimer ce compte</button></div>`}`, isNew ? null : "fOp");
       const sh = $("sheet");
       const isMetal = () => d.type === "gold" || d.type === "silver";
-      const keepOp = () => { d.name = $("fName").value; if ($("fOp")) opTyped = $("fOp").value; if ($("fAmt")) d.cents = toCents($("fAmt").value) || 0; if ($("fGrams")) d.grams = parse($("fGrams").value) || 0; };
-      const keep = () => { d.name = $("fName").value; if ($("fAmt")) d.cents = toCents($("fAmt").value) || 0; if ($("fGrams")) d.grams = parse($("fGrams").value) || 0; };
+      const keepOp = () => { d.name = $("fName").value; if ($("fLUrl")) d.link = linkFromForm("f");if ($("fOp")) opTyped = $("fOp").value; if ($("fAmt")) d.cents = toCents($("fAmt").value) || 0; if ($("fGrams")) d.grams = parse($("fGrams").value) || 0; };
+      const keep = () => { d.name = $("fName").value; if ($("fLUrl")) d.link = linkFromForm("f");if ($("fAmt")) d.cents = toCents($("fAmt").value) || 0; if ($("fGrams")) d.grams = parse($("fGrams").value) || 0; };
       bindChips(sh, "data-type", t => { keep(); d.type = t; if (t === "crypto") d.currency = S.settings.ref; draw(); });
       bindChips(sh, "data-usage", u => { d.usage = u; $("usageInfo").textContent = u === "worn" ? "Bijou porté habituellement : non soumis à la zakat selon l'école malikite." : "Compté dans la zakat, au poids d'or pur."; });
       if (isNew && d.type === "cash") $("fName").oninput = () => { const c = suggestCurrency($("fName").value.trim()); if (c && $("fCur")) $("fCur").value = c; };
@@ -1181,7 +1233,9 @@
       bindChips(sh, "data-op", v => { keepOp(); op = v; if (v === "set") opTyped = null; draw(); setTimeout(() => { const el = $("fOp"); if (el) el.focus(); }, 50); });
       $("fSave").onclick = async () => {
         keep();
-        if (!isNew) {
+        if (d.link && d.link.url) {
+          try { d.cents = Math.round((await readSheetCell(d.link)) * 100); } catch (e) { return toast(e.message, true); }
+        } else if (!isNew) {
           const v = opValue();
           if (v != null) {
             if (isNaN(v)) return toast("Montant invalide", true);
@@ -1319,6 +1373,7 @@
         : `
         <label class="f" for="dAmt">Montant restant dû</label><div class="two"><input id="dAmt" inputmode="decimal" placeholder="0,00" value="${inputVal(d.cents)}"><select id="dCur">${curOptions(d.currency)}</select></div>
         <label class="f" for="dDue">Remboursement prévu (facultatif)</label><input id="dDue" type="date" class="small" value="${d.due || ""}">`}
+        ${sheetLinkBox("d", d.link)}
         <div class="cur">Selon l'école malikite, ce que tu dois réduit l'argent soumis à la zakat.</div>
         <div class="row"><button class="btn primary" id="dSave">Enregistrer</button></div>
         ${isNew ? "" : `<div class="row"><button class="btn danger" id="dDel">Supprimer</button></div>`}`, isNew ? "dName" : null);
@@ -1336,7 +1391,10 @@
       }
       $("dSave").onclick = async () => {
         keep();
-        if (d.kind === "credit") {
+        if (d.link && d.link.url) {
+          if (d.kind === "credit" && !(d.monthly > 0)) return toast("Indique la mensualité", true);
+          try { const v = await readSheetCell(d.link); d.cents = d.kind === "credit" ? d.monthly * Math.floor(v) : Math.round(v * 100); } catch (e) { return toast(e.message, true); }
+        } else if (d.kind === "credit") {
           const n = Math.floor(Number($("dLeft").value));
           if (!(d.monthly > 0)) return toast("Indique la mensualité", true);
           if (!(n > 0)) return toast("Indique le nombre de mensualités restantes", true);
@@ -1351,7 +1409,7 @@
     };
     // Garder ce qui est saisi quand on change de type
     const keep = () => {
-      d.name = $("dName").value.trim(); d.currency = $("dCur").value;
+      d.name = $("dName").value.trim(); d.currency = $("dCur").value; d.link = linkFromForm("d");
       if (d.kind === "credit") {
         d.monthly = toCents($("dMonthly").value) || 0; d.day = Math.floor(Number($("dDay").value)) || 0; d.next = $("dNext").value;
         d.initial = toCents($("dInit").value) || 0; d.account = $("dAcc").value;
@@ -1954,6 +2012,7 @@
     try { const t = localStorage.getItem("zakat.tab"); if (t && FAB[t]) setTab(t); } catch (_) {}
     market = S.meta["market_" + S.settings.ref] || null;
     renderAll();
+    refreshLinks();
     if (CLOUD) await cloud.start();
     if ($("auth").hidden) appLock.guard();
     loadMarket();
