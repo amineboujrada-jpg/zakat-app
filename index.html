@@ -1148,7 +1148,8 @@
     if (!navigator.onLine) return;
     const items = [
       ...S.accounts.filter(a => a.link && a.link.url).map(a => ({ it: a, store: "accounts" })),
-      ...S.debts.filter(d => d.link && d.link.url).map(d => ({ it: d, store: "debts" }))
+      ...S.debts.filter(d => d.link && d.link.url).map(d => ({ it: d, store: "debts" })),
+      ...S.loans.filter(l => l.link && l.link.url).map(l => ({ it: l, store: "loans" }))
     ];
     let changed = false, failed = 0;
     for (const { it, store } of items) {
@@ -1156,9 +1157,11 @@
         const v = await readSheetCell(it.link);
         if (store === "debts" && it.kind === "credit" && !(it.monthly > 0)) continue;
         const cents = store === "debts" && it.kind === "credit" ? it.monthly * Math.floor(v) : Math.round(v * 100);
-        if (cents === it.cents) continue;
+        const field = store === "loans" ? "outstanding" : "cents";
+        if (cents === it[field]) continue;
         const before = store === "accounts" ? valueRef(it) : 0;
-        it.cents = cents;
+        it[field] = cents;
+        if (store === "loans") it.initial = Math.max(it.initial || 0, cents);
         await put(store, it);
         if (store === "accounts") await recordMove(todayIso(), valueRef(it) - before, "Solde mis à jour depuis la feuille : " + it.name);
         changed = true;
@@ -1274,6 +1277,7 @@
       <label class="f" for="lRisk">Risque de non-remboursement : <span id="lRiskV">${d.risk || 0}</span> %</label>
       <input id="lRisk" type="range" min="0" max="100" step="5" value="${d.risk || 0}">
       <div class="info" id="lRiskInfo"></div>
+      ${sheetLinkBox("l", d.link)}
       <button class="linkish" id="lHelp" type="button">Comment le risque change la zakat ?</button>
       <div class="row"><button class="btn primary" id="lSave">Enregistrer</button></div>
       ${isNew ? "" : `<div class="row"><button class="btn danger" id="lDel">Supprimer ce prêt</button></div>`}`, isNew ? "lName" : null);
@@ -1286,6 +1290,10 @@
       const repaid = d.initial - d.outstanding;
       d.name = $("lName").value.trim() || "Prêt"; d.currency = $("lCur").value; d.date = $("lDate").value || todayIso();
       d.due = $("lDue").value || ""; d.risk = Number($("lRisk").value); d.initial = amt; d.outstanding = Math.max(0, amt - repaid);
+      d.link = linkFromForm("l");
+      if (d.link && d.link.url) {
+        try { d.outstanding = Math.round((await readSheetCell(d.link)) * 100); d.initial = Math.max(d.initial, d.outstanding); } catch (e) { return toast(e.message, true); }
+      }
       await put("loans", d); await loadAll(); closeSheet(); renderAll(); toast(isNew ? "Prêt ajouté" : "Prêt mis à jour");
     };
     if ($("lDel")) $("lDel").onclick = async () => { if (!confirm("Supprimer le prêt à " + d.name + " ?")) return; await del("loans", d.id); await loadAll(); closeSheet(); renderAll(); toast("Prêt supprimé"); };
