@@ -348,9 +348,20 @@
   // Devises : les principales, puis celles des pays membres de l'OCI (classées par pays)
   const CUR_MAIN = [["EUR","Euro"],["USD","Dollar américain"],["GBP","Livre sterling"],["CHF","Franc suisse"],["CAD","Dollar canadien"],["AUD","Dollar australien"],["JPY","Yen japonais"],["CNY","Yuan chinois"]];
   const CUR_MUSLIM = [["AFN","Afghanistan · Afghani"],["ALL","Albanie · Lek"],["DZD","Algérie · Dinar"],["SAR","Arabie saoudite · Riyal"],["AZN","Azerbaïdjan · Manat"],["BHD","Bahreïn · Dinar"],["BDT","Bangladesh · Taka"],["BAM","Bosnie · Mark"],["BND","Brunei · Dollar"],["XOF","Afrique de l'Ouest · Franc CFA (BCEAO)"],["XAF","Afrique centrale · Franc CFA (BEAC)"],["KMF","Comores · Franc"],["DJF","Djibouti · Franc"],["EGP","Égypte · Livre"],["AED","Émirats arabes unis · Dirham"],["GMD","Gambie · Dalasi"],["GNF","Guinée · Franc"],["GYD","Guyana · Dollar"],["IDR","Indonésie · Roupie"],["IQD","Irak · Dinar"],["IRR","Iran · Rial"],["JOD","Jordanie · Dinar"],["KZT","Kazakhstan · Tenge"],["KGS","Kirghizistan · Som"],["KWD","Koweït · Dinar"],["LBP","Liban · Livre"],["LYD","Libye · Dinar"],["MYR","Malaisie · Ringgit"],["MVR","Maldives · Rufiyaa"],["MAD","Maroc · Dirham"],["MRU","Mauritanie · Ouguiya"],["MZN","Mozambique · Metical"],["NGN","Nigeria · Naira"],["OMR","Oman · Rial"],["UGX","Ouganda · Shilling"],["UZS","Ouzbékistan · Sum"],["PKR","Pakistan · Roupie"],["QAR","Qatar · Riyal"],["SLE","Sierra Leone · Leone"],["SOS","Somalie · Shilling"],["SDG","Soudan · Livre"],["SRD","Suriname · Dollar"],["SYP","Syrie · Livre"],["TJS","Tadjikistan · Somoni"],["TND","Tunisie · Dinar"],["TMT","Turkménistan · Manat"],["TRY","Turquie · Livre"],["YER","Yémen · Rial"]];
-  const CURRENCIES = [...CUR_MAIN, ...CUR_MUSLIM].map(c => c[0]);
-  const curOptions = sel => `<optgroup label="Principales">${CUR_MAIN.map(([c, n]) => `<option value="${c}"${c === sel ? " selected" : ""}>${c} · ${n}</option>`).join("")}</optgroup>`
-    + `<optgroup label="Pays musulmans">${CUR_MUSLIM.map(([c, n]) => `<option value="${c}"${c === sel ? " selected" : ""}>${c} · ${n}</option>`).join("")}</optgroup>`;
+  // Devises : listes complètes, devises ajoutées par l'utilisateur, et devises affichées choisies dans les réglages
+  const customCur = () => (S.settings.customCurrencies || []);
+  const ALL_CUR = () => [...CUR_MAIN, ...CUR_MUSLIM, ...customCur().map(c => [c.code, c.name || c.code])];
+  const visibleCur = () => {
+    if (Array.isArray(S.settings.currencies)) return new Set(S.settings.currencies);
+    // Par défaut : devises déjà utilisées, plus la référence et l'euro
+    const used = [S.settings.ref, "EUR", S.settings.surplusCur, ...S.accounts.map(a => a.currency), ...S.debts.map(d => d.currency), ...S.loans.map(l => l.currency), ...S.charges.map(c => c.currency), ...S.payments.map(p => p.currency)];
+    return new Set(used.filter(Boolean));
+  };
+  const curOptions = sel => {
+    const vis = visibleCur();
+    const grp = (label, list) => { const l = list.filter(([c]) => vis.has(c) || c === sel); return l.length ? `<optgroup label="${label}">${l.map(([c, n]) => `<option value="${c}"${c === sel ? " selected" : ""}>${c} · ${esc(n)}</option>`).join("")}</optgroup>` : ""; };
+    return grp("Principales", CUR_MAIN) + grp("Pays musulmans", CUR_MUSLIM) + grp("Ajoutées", customCur().map(c => [c.code, c.name || c.code]));
+  };
   const SYM = { EUR: "€", MAD: "DH", USD: "$", GBP: "£", CHF: "CHF", JPY: "¥", CNY: "¥", SAR: "SAR", AED: "AED", TRY: "₺" };
   const money = (cents, cur) => (cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (SYM[cur || S.settings.ref] || cur);
   const inputVal = cents => cents ? (cents / 100).toFixed(2).replace(".", ",") : "";
@@ -429,7 +440,7 @@
         if (!r.ok) { last = new Error("HTTP " + r.status); continue; }
         const j = await r.json(), x = j[c];
         const rates = {};
-        CURRENCIES.forEach(k => { const v = x[k.toLowerCase()]; if (k !== ref && v) rates[k] = 1 / v; });
+        ALL_CUR().forEach(([k]) => { const v = x[k.toLowerCase()]; if (k !== ref && v) rates[k] = 1 / v; });
         return { ref, date: j.date, goldCents: Math.round(100 / x.xau / TROY_OZ_G), silverCents: Math.round(100 / x.xag / TROY_OZ_G), rates };
       } catch (e) { last = e; }
     }
@@ -438,7 +449,7 @@
   async function loadMarket(force) {
     const ref = S.settings.ref, cached = S.meta["market_" + ref];
     if (cached) market = cached;
-    const complete = cached && cached.rates && Object.keys(cached.rates).length >= CURRENCIES.length - 6; // anciens cours avec 3 devises seulement : on recharge
+    const complete = cached && cached.rates && Object.keys(cached.rates).length >= ALL_CUR().length - 6; // anciens cours avec 3 devises seulement : on recharge
     if (marketBusy || (!force && complete && cached.date === todayIso() && cached.fetched && Date.now() - cached.fetched < 6 * 3600e3)) { renderAll(); return; }
     marketBusy = true; $("refreshBtn").classList.add("spin");
     try {
@@ -1526,11 +1537,43 @@
       <div class="cur">Crédits : risque de 0 à 20 % compté chaque année, au-delà compté au remboursement pour toute la période. Le reste suit l'école malikite telle que nous l'avons comprise ; en cas de doute, demande l'avis d'un savant.</div>`);
   }
 
+  function currencySheet() {
+    const vis = visibleCur();
+    openSheet(`<h3>Devises</h3>
+      <div class="cur">Coche les devises à proposer dans les listes. Une devise déjà utilisée reste affichée.</div>
+      <div class="list">${ALL_CUR().map(([c, n]) => `<label class="item" style="display:flex;gap:12px;align-items:center;cursor:pointer"><input type="checkbox" data-cur="${c}"${vis.has(c) ? " checked" : ""} style="width:20px;height:20px"><span class="mid"><div>${c}</div><small>${esc(n)}</small></span></label>`).join("")}</div>
+      <label class="f" for="cNew">Ajouter une devise</label>
+      <div class="two"><input id="cNew" class="small" maxlength="3" placeholder="Code, ex. AED" autocomplete="off"><input id="cNewName" class="small" placeholder="Nom (facultatif)"></div>
+      <div class="row"><button class="btn primary" id="cSave">Enregistrer</button></div>`);
+    $("cSave").onclick = async () => {
+      const picked = [...document.querySelectorAll("[data-cur]")].filter(i => i.checked).map(i => i.dataset.cur);
+      let customs = customCur(), added = null;
+      const code = $("cNew").value.trim().toUpperCase();
+      if (code) {
+        if (!/^[A-Z]{3}$/.test(code)) return toast("Code à 3 lettres (ex. AED)", true);
+        if (!ALL_CUR().some(c => c[0] === code)) { customs = [...customs, { code, name: $("cNewName").value.trim() }]; added = code; }
+        picked.push(code);
+      }
+      await saveSettings({ currencies: [...new Set(picked)], customCurrencies: customs });
+      if (added) {
+        await loadMarket(true);
+        if (!(market && market.rates && market.rates[added])) {
+          // Pas de cours pour ce code : on l'enlève
+          await saveSettings({ currencies: picked.filter(c => c !== added), customCurrencies: customCur().filter(c => c.code !== added) });
+          toast(`Pas de cours disponible pour ${added} : devise non ajoutée`, true);
+        }
+      }
+      closeSheet(); renderAll();
+      if (!added) toast("Devises enregistrées");
+    };
+  }
+
   function settingsSheet() {
     const st = S.settings, s = CLOUD && cloud.session;
     openSheet(`<h3>Réglages</h3>
       ${s ? `<div class="cur">Connecté : ${esc(s.user.email || "")}</div>` : `<div class="cur">${CLOUD ? "Non connecté" : "Mode local : les données restent sur cet appareil."}</div>`}
       <label class="f" for="stRef">Devise de référence</label><select id="stRef">${curOptions(st.ref)}</select>
+      <button class="linkish" id="stCurs" type="button">Devises proposées : ${visibleCur().size} · gérer la liste</button>
       <label class="f">Mode de calcul de la zakat</label>
       <div class="list" style="margin-bottom:12px"><button class="item" id="stMode"><span class="mid"><div>${st.mode === "lots" ? "Wallet : chaque somme a son hawl" : "Une échéance par an"}</div><small>${st.mode === "lots" && st.lotsStart ? "Départ : " + dfr(st.lotsStart) : "Toucher pour changer"}</small></span><span class="amt">›</span></button></div>
       <label class="f" for="stNisab">Nisab de référence</label><select id="stNisab"><option value="gold"${st.nisabRef !== "silver" ? " selected" : ""}>Or : 85 g</option><option value="silver"${st.nisabRef === "silver" ? " selected" : ""}>Argent : 595 g</option></select>
@@ -1551,6 +1594,7 @@
       <p class="note">Version 18 · ${esc(location.host)}<br>Cours de l'or et des devises : exchange-api (mis à jour chaque jour). Les données sont enregistrées sur l'appareil${CLOUD ? " et copiées sur ton compte." : "."}</p>`);
     $("stRef").onchange = async () => { await saveSettings({ ref: $("stRef").value }); market = S.meta["market_" + S.settings.ref] || null; renderAll(); loadMarket(); };
     $("stMode").onclick = () => modeSheet();
+    $("stCurs").onclick = () => currencySheet();
     $("stNisab").onchange = async () => { await saveSettings({ nisabRef: $("stNisab").value }); renderAll(); };
     $("stDebt").onchange = async () => { await saveSettings({ debtMode: $("stDebt").value }); renderAll(); toast("Réglage enregistré"); };
     if ($("pkAdd")) $("pkAdd").onclick = () => passkey.register();
