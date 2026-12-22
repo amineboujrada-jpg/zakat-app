@@ -23,8 +23,9 @@
     --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     color-scheme: light;
   }
+  /* Sombre : réglage du téléphone (Auto) ou choix forcé dans Réglages → Apparence */
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --bg: #0f1412; --surface: #18201d; --surface-2: #222b27; --line: #2d3833;
       --fg: #eef3f0; --muted: #9db0a7; --faint: #5f6f68;
       --accent: #46b78d; --accent-fg: #06130e; --accent-soft: #1c3229;
@@ -32,6 +33,14 @@
       --hero: #1d5a45; --hero-fg: #ffffff; --hero-muted: #b9dccd;
       color-scheme: dark;
     }
+  }
+  :root[data-theme="dark"] {
+      --bg: #0f1412; --surface: #18201d; --surface-2: #222b27; --line: #2d3833;
+      --fg: #eef3f0; --muted: #9db0a7; --faint: #5f6f68;
+      --accent: #46b78d; --accent-fg: #06130e; --accent-soft: #1c3229;
+      --ok: #46b78d; --warn: #f0b24f; --warn-bg: #33281a; --danger: #ff7b72; --danger-bg: #3a1d1b;
+      --hero: #1d5a45; --hero-fg: #ffffff; --hero-muted: #b9dccd;
+      color-scheme: dark;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; }
@@ -56,6 +65,13 @@
   .subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--surface-2); border-radius: 12px; padding: 4px; margin: 0 0 14px; }
   .subtabs button { border: 0; background: transparent; border-radius: 9px; padding: 9px 4px; font: inherit; font-weight: 700; font-size: 14px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 1px; }
   .subtabs button small { font-weight: 600; font-size: 12px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--surface-2); border-radius: 12px; padding: 4px; margin-bottom: 4px; }
+  .seg button { border: 0; background: transparent; border-radius: 9px; padding: 9px 2px; font-weight: 700; font-size: 13.5px; color: var(--muted); }
+  .seg button[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .nightrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 6px; }
+  .nightrow label { font-size: 13px; color: var(--muted); font-weight: 700; display: grid; gap: 6px; }
+  .nightrow input { font: inherit; font-size: 16px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+  .av svg { width: 20px; height: 20px; }
   .subtabs button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
   .hero { background: var(--hero); color: var(--hero-fg); border-radius: 20px; padding: 18px 18px 14px; }
   .hero .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -1570,47 +1586,131 @@
     };
   }
 
-  function settingsSheet() {
-    const st = S.settings, s = CLOUD && cloud.session;
+  // ---------- Apparence (clair, sombre, automatique ou « Le soir ») ----------
+  const theme = {
+    get() { try { return localStorage.getItem("zakat.theme") || "auto"; } catch (_) { return "auto"; } },
+    // « Le soir » : sombre entre deux heures choisies (par défaut 19 h → 7 h)
+    night() { try { const n = JSON.parse(localStorage.getItem("zakat.night") || "{}"); return { from: n.from || "19:00", to: n.to || "07:00" }; } catch (_) { return { from: "19:00", to: "07:00" }; } },
+    setNight(from, to) { try { localStorage.setItem("zakat.night", JSON.stringify({ from, to })); } catch (_) {} theme.apply(); },
+    isNight() {
+      const n = theme.night(), d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+      const mm = x => +x.slice(0, 2) * 60 + +x.slice(3, 5), f = mm(n.from), u = mm(n.to);
+      return f <= u ? (m >= f && m < u) : (m >= f || m < u);
+    },
+    apply() {
+      const t = theme.get(), el = document.documentElement;
+      if (t === "auto") delete el.dataset.theme;
+      else el.dataset.theme = t === "night" ? (theme.isNight() ? "dark" : "light") : t;
+      const m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.content = getComputedStyle(el).getPropertyValue("--bg").trim() || "#0f1412";
+    },
+    set(t) {
+      try { if (t === "auto") localStorage.removeItem("zakat.theme"); else localStorage.setItem("zakat.theme", t); } catch (_) {}
+      theme.apply();
+    }
+  };
+
+  // ---------- Réglages : un menu, puis une page par thème (même organisation que VTC Rentable) ----------
+  const SET_ICO = {
+    calc: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    sync: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/>'
+  };
+  const setIco = k => `<span class="av soft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SET_ICO[k]}</svg></span>`;
+  const THEME_LBL = { auto: "Automatique", light: "Clair", dark: "Sombre", night: "Le soir" };
+
+  function settingsSheet(page) {
+    if (!page || page === "menu") return settingsMenu();
+    openSheet(`<button class="linkish" type="button" data-back="1">‹ Réglages</button>` + settingsPage(page));
+    bindSettings(page);
+  }
+  function settingsMenu() {
+    const row = (pg, ic, t, sub) => `<button class="item" type="button" data-page="${pg}">${setIco(ic)}<span class="mid"><div>${t}</div><small>${sub}</small></span><span class="amt" aria-hidden="true">›</span></button>`;
     openSheet(`<h3>Réglages</h3>
-      ${s ? `<div class="cur">Connecté : ${esc(s.user.email || "")}</div>` : `<div class="cur">${CLOUD ? "Non connecté" : "Mode local : les données restent sur cet appareil."}</div>`}
+      <div class="list" style="margin-bottom:12px">
+        ${row("calcul", "calc", "Calcul de la zakat", "Devise, mode de calcul, nisab, crédits")}
+        ${row("securite", "lock", "Sécurité", "Code et Face ID")}
+        ${row("donnees", "sync", "Données", CLOUD && cloud.session ? "Synchronisation, sauvegarde, compte" : "Sauvegarde et compte")}
+        ${row("apparence", "sun", "Apparence", THEME_LBL[theme.get()] || "Automatique")}
+        ${row("appli", "info", "Application", "Version 20 · mise à jour, installation")}
+      </div>`);
+    $("sheet").querySelectorAll("[data-page]").forEach(b => (b.onclick = () => settingsSheet(b.dataset.page)));
+  }
+  function settingsPage(page) {
+    const st = S.settings, s = CLOUD && cloud.session, u = s && s.user;
+    if (page === "calcul") return `<h3>Calcul de la zakat</h3>
       <label class="f" for="stRef">Devise de référence</label><select id="stRef">${curOptions(st.ref)}</select>
       <button class="linkish" id="stCurs" type="button">Devises proposées : ${visibleCur().size} · gérer la liste</button>
       <label class="f">Mode de calcul de la zakat</label>
       <div class="list" style="margin-bottom:12px"><button class="item" id="stMode"><span class="mid"><div>${st.mode === "lots" ? "Wallet : chaque somme a son hawl" : "Une échéance par an"}</div><small>${st.mode === "lots" && st.lotsStart ? "Départ : " + dfr(st.lotsStart) : "Toucher pour changer"}</small></span><span class="amt">›</span></button></div>
       <label class="f" for="stNisab">Nisab de référence</label><select id="stNisab"><option value="gold"${st.nisabRef !== "silver" ? " selected" : ""}>Or : 85 g</option><option value="silver"${st.nisabRef === "silver" ? " selected" : ""}>Argent : 595 g</option></select>
-      <label class="f" for="stDebt">Crédits à mensualités dans la zakat</label><select id="stDebt"><option value="all"${st.debtMode !== "year" ? " selected" : ""}>Déduire tout le reste à payer (malikite)</option><option value="year"${st.debtMode === "year" ? " selected" : ""}>Déduire seulement les 12 prochaines mensualités</option></select>
-      <div class="stack">
-        ${s && passkey.supported() ? `<button class="btn ghost" id="pkAdd">${passkey.known() ? "Face ID activé ✓ · ajouter cet appareil" : "Activer la connexion Face ID"}</button>` : ""}
-      </div>
-      <label class="f" style="margin-top:14px">Sécurité</label>
-      <label class="f" for="stDelay" style="font-weight:600">Demander le code</label>
+      <label class="f" for="stDebt">Crédits à mensualités dans la zakat</label><select id="stDebt"><option value="all"${st.debtMode !== "year" ? " selected" : ""}>Déduire tout le reste à payer (malikite)</option><option value="year"${st.debtMode === "year" ? " selected" : ""}>Déduire seulement les 12 prochaines mensualités</option></select>`;
+    if (page === "securite") return `<h3>Sécurité</h3>
+      <label class="f" for="stDelay">Demander le code</label>
       <select id="stDelay">${DELAYS.map(([v, t]) => `<option value="${v}"${v === appLock.delay() ? " selected" : ""}>${t}${v ? " après avoir quitté l'appli" : " à chaque ouverture"}</option>`).join("")}</select>
       <div class="stack">
         <button class="btn ghost" id="stPin">Changer mon code</button>
         ${passkey.supported() && passkey.known() ? `<button class="btn ghost" id="stFace">Face ID pour déverrouiller : ${appLock.faceOn() ? "activé ✓" : "désactivé"}</button>` : ""}
+        ${s && passkey.supported() ? `<button class="btn ghost" id="pkAdd">${passkey.known() ? "Face ID activé ✓ · ajouter cet appareil" : "Activer la connexion Face ID"}</button>` : ""}
+      </div>`;
+    if (page === "donnees") return `<h3>Données</h3>
+      <div class="cur">${s ? `Connecté : ${esc(u.email || "")}` : (CLOUD ? "Non connecté" : "Mode local : les données restent sur cet appareil.")}</div>
+      <div class="stack">
         ${s ? `<button class="btn ghost" id="syncNow">Synchroniser maintenant</button>` : ""}
         <button class="btn ghost" id="exportBtn">Exporter une sauvegarde</button>
         ${s ? `<button class="btn danger" id="logout">Se déconnecter</button>` : ""}
       </div>
-      <p class="note">Version 18 · ${esc(location.host)}<br>Cours de l'or et des devises : exchange-api (mis à jour chaque jour). Les données sont enregistrées sur l'appareil${CLOUD ? " et copiées sur ton compte." : "."}</p>`);
-    $("stRef").onchange = async () => { await saveSettings({ ref: $("stRef").value }); market = S.meta["market_" + S.settings.ref] || null; renderAll(); loadMarket(); };
-    $("stMode").onclick = () => modeSheet();
-    $("stCurs").onclick = () => currencySheet();
-    $("stNisab").onchange = async () => { await saveSettings({ nisabRef: $("stNisab").value }); renderAll(); };
-    $("stDebt").onchange = async () => { await saveSettings({ debtMode: $("stDebt").value }); renderAll(); toast("Réglage enregistré"); };
-    if ($("pkAdd")) $("pkAdd").onclick = () => passkey.register();
-    $("stDelay").onchange = () => { appLock.patch({ delay: Number($("stDelay").value) }); toast("Réglage enregistré"); };
-    $("stPin").onclick = () => appLock.open("setup");
-    if ($("stFace")) $("stFace").onclick = () => { appLock.patch({ face: !appLock.faceOn() }); settingsSheet(); };
-    if ($("syncNow")) $("syncNow").onclick = () => cloud.syncNow(false);
-    if ($("logout")) $("logout").onclick = async () => { if (!confirm("Se déconnecter ? Les données de cet appareil seront effacées (elles restent sur ton compte).")) return; closeSheet(); await cloud.signOut(); };
-    $("exportBtn").onclick = () => {
+      <p class="note">Les données sont enregistrées sur l'appareil${CLOUD ? " et copiées sur ton compte." : "."}</p>`;
+    if (page === "apparence") {
+      const t = theme.get(), n = theme.night();
+      return `<h3>Apparence</h3>
+      <div class="seg" role="radiogroup" aria-label="Apparence">${[["auto", "Auto"], ["light", "Clair"], ["dark", "Sombre"], ["night", "Le soir"]].map(([id, l]) => `<button role="radio" data-theme-pick="${id}" aria-checked="${t === id}" aria-selected="${t === id}">${l}</button>`).join("")}</div>
+      <div class="cur" style="margin-top:8px">${{ auto: "Suit le réglage Clair / Sombre de ton téléphone.", light: "Toujours clair.", dark: "Toujours sombre.", night: "Sombre le soir, clair la journée, aux heures choisies ci-dessous." }[t]}</div>
+      ${t === "night" ? `<div class="nightrow"><label>Sombre de<input id="nFrom" type="time" value="${n.from}"></label><label>à<input id="nTo" type="time" value="${n.to}"></label></div>` : ""}`;
+    }
+    if (page === "appli") return `<h3>Application</h3>
+      <div class="cur">Version <b>20</b></div>
+      <button class="btn ghost" id="forceUpdate" style="width:100%">Forcer la mise à jour</button>
+      <div class="cur" style="margin-top:14px"><b>iPhone</b> : dans Safari, touche Partager puis « Sur l'écran d'accueil », puis ouvre l'appli depuis son icône. Elle marche alors hors ligne.</div>
+      <div class="cur"><b>Android</b> : dans Chrome, menu ⋮ puis « Ajouter à l'écran d'accueil ».</div>`;
+    return "";
+  }
+  // Branche les boutons présents dans la page affichée (les identifiants sont uniques)
+  function bindSettings(page) {
+    const on = (id, ev, fn) => { const el = $(id); if (el) el[ev] = fn; };
+    $("sheet").querySelectorAll("[data-back]").forEach(b => (b.onclick = () => settingsSheet("menu")));
+    on("stRef", "onchange", async () => { await saveSettings({ ref: $("stRef").value }); market = S.meta["market_" + S.settings.ref] || null; renderAll(); loadMarket(); });
+    on("stMode", "onclick", () => modeSheet());
+    on("stCurs", "onclick", () => currencySheet());
+    on("stNisab", "onchange", async () => { await saveSettings({ nisabRef: $("stNisab").value }); renderAll(); });
+    on("stDebt", "onchange", async () => { await saveSettings({ debtMode: $("stDebt").value }); renderAll(); toast("Réglage enregistré"); });
+    on("pkAdd", "onclick", () => passkey.register());
+    on("stDelay", "onchange", () => { appLock.patch({ delay: Number($("stDelay").value) }); toast("Réglage enregistré"); });
+    on("stPin", "onclick", () => appLock.open("setup"));
+    on("stFace", "onclick", () => { appLock.patch({ face: !appLock.faceOn() }); settingsSheet("securite"); });
+    on("syncNow", "onclick", () => cloud.syncNow(false));
+    on("logout", "onclick", async () => { if (!confirm("Se déconnecter ? Les données de cet appareil seront effacées (elles restent sur ton compte).")) return; closeSheet(); await cloud.signOut(); });
+    on("exportBtn", "onclick", () => {
       const data = { app: "zakat", version: 1, exportedAt: new Date().toISOString(), accounts: S.accounts, loans: S.loans, payments: S.payments, debts: S.debts, charges: S.charges, years: S.years, settings: S.settings };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
       a.download = `zakat-sauvegarde-${todayIso()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    };
+    });
+    $("sheet").querySelectorAll("[data-theme-pick]").forEach(b => (b.onclick = () => { theme.set(b.dataset.themePick); settingsSheet("apparence"); }));
+    const night = () => { if ($("nFrom") && $("nTo")) theme.setNight($("nFrom").value, $("nTo").value); };
+    on("nFrom", "onchange", night); on("nTo", "onchange", night);
+    on("forceUpdate", "onclick", forceUpdate);
+  }
+  // Mise à jour forcée : vide le cache de l'appli puis recharge la dernière version
+  async function forceUpdate() {
+    if (!navigator.onLine) { toast("Connecte-toi à internet pour mettre à jour", true); return; }
+    toast("Mise à jour…");
+    try { if (CLOUD && cloud.session) await cloud.syncNow(true); } catch (_) {}
+    try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); } catch (_) {}
+    try { const keys = await caches.keys(); await Promise.all(keys.filter(k => k.startsWith("zakat-")).map(k => caches.delete(k))); } catch (_) {}
+    location.replace(location.pathname + "?maj=" + Date.now());
   }
 
   // ================= COMPTE ET SYNCHRO EN LIGNE (Supabase) =================
@@ -2056,6 +2156,7 @@
     try { idb = await openDb(); await loadAll(); }
     catch (e) { document.body.innerHTML = `<p style="padding:24px">Impossible d'ouvrir la base de l'appareil (mode navigation privée ?).</p>`; return; }
     try { const t = localStorage.getItem("zakat.tab"); if (t && FAB[t]) setTab(t); } catch (_) {}
+    theme.apply(); setInterval(theme.apply, 60000);
     market = S.meta["market_" + S.settings.ref] || null;
     renderAll();
     refreshLinks();
