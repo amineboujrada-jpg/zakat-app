@@ -46,7 +46,7 @@
   html, body { margin: 0; }
   body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
   [hidden] { display: none !important; }
-  .wrap { max-width: 560px; margin: 0 auto; padding-inline: 16px;
+  .wrap { max-width: 560px; margin: 0 auto; padding-inline: 16px; min-height: calc(100dvh + 1px);
     padding-block: calc(12px + env(safe-area-inset-top, 0px)) calc(100px + env(safe-area-inset-bottom, 0px)); }
   button { font: inherit; color: inherit; cursor: pointer; }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -234,7 +234,7 @@
       <button class="icon-btn" id="refreshBtn" aria-label="Actualiser les cours">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
       </button>
-      <button class="icon-btn" id="settingsBtn" aria-label="Réglages">
+      <button class="icon-btn" id="settingsBtn" aria-label="Settings">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </button>
     </div>
@@ -1619,62 +1619,66 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/>'
   };
   const setIco = k => `<span class="av soft"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SET_ICO[k]}</svg></span>`;
-  const THEME_LBL = { auto: "Automatique", light: "Clair", dark: "Sombre", night: "Le soir" };
+  const THEME_LBL = { auto: "Automatic", light: "Light", dark: "Dark", night: "Evening" };
 
   function settingsSheet(page) {
     if (!page || page === "menu") return settingsMenu();
-    openSheet(`<button class="linkish" type="button" data-back="1">‹ Réglages</button>` + settingsPage(page));
+    openSheet(`<button class="linkish" type="button" data-back="1">‹ Settings</button>` + settingsPage(page));
     bindSettings(page);
   }
   function settingsMenu() {
     const row = (pg, ic, t, sub) => `<button class="item" type="button" data-page="${pg}">${setIco(ic)}<span class="mid"><div>${t}</div><small>${sub}</small></span><span class="amt" aria-hidden="true">›</span></button>`;
-    openSheet(`<h3>Réglages</h3>
+    openSheet(`<h3>Settings</h3>
+      <div class="note" style="margin:6px 2px 6px;font-weight:700;color:var(--fg)">Configuration</div>
       <div class="list" style="margin-bottom:12px">
-        ${row("calcul", "calc", "Calcul de la zakat", "Devise, mode de calcul, nisab, crédits")}
-        ${row("securite", "lock", "Sécurité", "Code et Face ID")}
-        ${row("donnees", "sync", "Données", CLOUD && cloud.session ? "Synchronisation, sauvegarde, compte" : "Sauvegarde et compte")}
-        ${row("apparence", "sun", "Apparence", THEME_LBL[theme.get()] || "Automatique")}
-        ${row("appli", "info", "Application", "Version 20 · mise à jour, installation")}
+        ${row("calcul", "calc", "Zakat calculation", "Currency, calculation mode, nisab, debts")}
+        ${row("securite", "lock", "Security", "Passcode and Face ID")}
+        ${row("donnees", "sync", "Data", CLOUD && cloud.session ? "Sync, backup, account" : "Backup and account")}
+        ${row("apparence", "sun", "Appearance", THEME_LBL[theme.get()] || "Automatic")}
+      </div>
+      <div class="note" style="margin:6px 2px 6px;font-weight:700;color:var(--fg)">Application</div>
+      <div class="list" style="margin-bottom:12px">
+        ${row("appli", "info", "About the app", "Version 20 · update, install")}
       </div>`);
     $("sheet").querySelectorAll("[data-page]").forEach(b => (b.onclick = () => settingsSheet(b.dataset.page)));
   }
   function settingsPage(page) {
     const st = S.settings, s = CLOUD && cloud.session, u = s && s.user;
-    if (page === "calcul") return `<h3>Calcul de la zakat</h3>
-      <label class="f" for="stRef">Devise de référence</label><select id="stRef">${curOptions(st.ref)}</select>
-      <button class="linkish" id="stCurs" type="button">Devises proposées : ${visibleCur().size} · gérer la liste</button>
-      <label class="f">Mode de calcul de la zakat</label>
-      <div class="list" style="margin-bottom:12px"><button class="item" id="stMode"><span class="mid"><div>${st.mode === "lots" ? "Wallet : chaque somme a son hawl" : "Une échéance par an"}</div><small>${st.mode === "lots" && st.lotsStart ? "Départ : " + dfr(st.lotsStart) : "Toucher pour changer"}</small></span><span class="amt">›</span></button></div>
-      <label class="f" for="stNisab">Nisab de référence</label><select id="stNisab"><option value="gold"${st.nisabRef !== "silver" ? " selected" : ""}>Or : 85 g</option><option value="silver"${st.nisabRef === "silver" ? " selected" : ""}>Argent : 595 g</option></select>
-      <label class="f" for="stDebt">Crédits à mensualités dans la zakat</label><select id="stDebt"><option value="all"${st.debtMode !== "year" ? " selected" : ""}>Déduire tout le reste à payer (malikite)</option><option value="year"${st.debtMode === "year" ? " selected" : ""}>Déduire seulement les 12 prochaines mensualités</option></select>`;
-    if (page === "securite") return `<h3>Sécurité</h3>
-      <label class="f" for="stDelay">Demander le code</label>
-      <select id="stDelay">${DELAYS.map(([v, t]) => `<option value="${v}"${v === appLock.delay() ? " selected" : ""}>${t}${v ? " après avoir quitté l'appli" : " à chaque ouverture"}</option>`).join("")}</select>
+    if (page === "calcul") return `<h3>Zakat calculation</h3>
+      <label class="f" for="stRef">Reference currency</label><select id="stRef">${curOptions(st.ref)}</select>
+      <button class="linkish" id="stCurs" type="button">Currencies shown: ${visibleCur().size} · manage list</button>
+      <label class="f">Zakat calculation mode</label>
+      <div class="list" style="margin-bottom:12px"><button class="item" id="stMode"><span class="mid"><div>${st.mode === "lots" ? "Wallet: each sum has its own hawl" : "One due date per year"}</div><small>${st.mode === "lots" && st.lotsStart ? "Start: " + dfr(st.lotsStart) : "Tap to change"}</small></span><span class="amt">›</span></button></div>
+      <label class="f" for="stNisab">Reference nisab</label><select id="stNisab"><option value="gold"${st.nisabRef !== "silver" ? " selected" : ""}>Gold: 85 g</option><option value="silver"${st.nisabRef === "silver" ? " selected" : ""}>Silver: 595 g</option></select>
+      <label class="f" for="stDebt">Instalment debts in zakat</label><select id="stDebt"><option value="all"${st.debtMode !== "year" ? " selected" : ""}>Deduct all remaining payments (Maliki)</option><option value="year"${st.debtMode === "year" ? " selected" : ""}>Deduct only the next 12 instalments</option></select>`;
+    if (page === "securite") return `<h3>Security</h3>
+      <label class="f" for="stDelay">Ask for passcode</label>
+      <select id="stDelay">${DELAYS.map(([v, t]) => `<option value="${v}"${v === appLock.delay() ? " selected" : ""}>${t}${v ? " after leaving the app" : " every time the app opens"}</option>`).join("")}</select>
       <div class="stack">
-        <button class="btn ghost" id="stPin">Changer mon code</button>
-        ${passkey.supported() && passkey.known() ? `<button class="btn ghost" id="stFace">Face ID pour déverrouiller : ${appLock.faceOn() ? "activé ✓" : "désactivé"}</button>` : ""}
-        ${s && passkey.supported() ? `<button class="btn ghost" id="pkAdd">${passkey.known() ? "Face ID activé ✓ · ajouter cet appareil" : "Activer la connexion Face ID"}</button>` : ""}
+        <button class="btn ghost" id="stPin">Change my passcode</button>
+        ${passkey.supported() && passkey.known() ? `<button class="btn ghost" id="stFace">Face ID to unlock: ${appLock.faceOn() ? "on ✓" : "off"}</button>` : ""}
+        ${s && passkey.supported() ? `<button class="btn ghost" id="pkAdd">${passkey.known() ? "Face ID on ✓ · ajouter cet appareil" : "Turn on Face ID sign-in"}</button>` : ""}
       </div>`;
-    if (page === "donnees") return `<h3>Données</h3>
-      <div class="cur">${s ? `Connecté : ${esc(u.email || "")}` : (CLOUD ? "Non connecté" : "Mode local : les données restent sur cet appareil.")}</div>
+    if (page === "donnees") return `<h3>Data</h3>
+      <div class="cur">${s ? `Signed in: ${esc(u.email || "")}` : (CLOUD ? "Not signed in" : "Local mode: data stays on this device.")}</div>
       <div class="stack">
-        ${s ? `<button class="btn ghost" id="syncNow">Synchroniser maintenant</button>` : ""}
-        <button class="btn ghost" id="exportBtn">Exporter une sauvegarde</button>
-        ${s ? `<button class="btn danger" id="logout">Se déconnecter</button>` : ""}
+        ${s ? `<button class="btn ghost" id="syncNow">Sync now</button>` : ""}
+        <button class="btn ghost" id="exportBtn">Export a backup</button>
+        ${s ? `<button class="btn danger" id="logout">Sign out</button>` : ""}
       </div>
-      <p class="note">Les données sont enregistrées sur l'appareil${CLOUD ? " et copiées sur ton compte." : "."}</p>`;
+      <p class="note">Data is saved on this device${CLOUD ? " and copied to your account." : "."}</p>`;
     if (page === "apparence") {
       const t = theme.get(), n = theme.night();
-      return `<h3>Apparence</h3>
-      <div class="seg" role="radiogroup" aria-label="Apparence">${[["auto", "Auto"], ["light", "Clair"], ["dark", "Sombre"], ["night", "Le soir"]].map(([id, l]) => `<button role="radio" data-theme-pick="${id}" aria-checked="${t === id}" aria-selected="${t === id}">${l}</button>`).join("")}</div>
-      <div class="cur" style="margin-top:8px">${{ auto: "Suit le réglage Clair / Sombre de ton téléphone.", light: "Toujours clair.", dark: "Toujours sombre.", night: "Sombre le soir, clair la journée, aux heures choisies ci-dessous." }[t]}</div>
-      ${t === "night" ? `<div class="nightrow"><label>Sombre de<input id="nFrom" type="time" value="${n.from}"></label><label>à<input id="nTo" type="time" value="${n.to}"></label></div>` : ""}`;
+      return `<h3>Appearance</h3>
+      <div class="seg" role="radiogroup" aria-label="Appearance">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"], ["night", "Evening"]].map(([id, l]) => `<button role="radio" data-theme-pick="${id}" aria-checked="${t === id}" aria-selected="${t === id}">${l}</button>`).join("")}</div>
+      <div class="cur" style="margin-top:8px">${{ auto: "Follows your phone's light or dark setting.", light: "Always light.", dark: "Always dark.", night: "Dark in the evening, light during the day, at the hours chosen below." }[t]}</div>
+      ${t === "night" ? `<div class="nightrow"><label>Dark from<input id="nFrom" type="time" value="${n.from}"></label><label>to<input id="nTo" type="time" value="${n.to}"></label></div>` : ""}`;
     }
-    if (page === "appli") return `<h3>Application</h3>
+    if (page === "appli") return `<h3>About the app</h3>
       <div class="cur">Version <b>20</b></div>
-      <button class="btn ghost" id="forceUpdate" style="width:100%">Forcer la mise à jour</button>
-      <div class="cur" style="margin-top:14px"><b>iPhone</b> : dans Safari, touche Partager puis « Sur l'écran d'accueil », puis ouvre l'appli depuis son icône. Elle marche alors hors ligne.</div>
-      <div class="cur"><b>Android</b> : dans Chrome, menu ⋮ puis « Ajouter à l'écran d'accueil ».</div>`;
+      <button class="btn ghost" id="forceUpdate" style="width:100%">Force update</button>
+      <div class="cur" style="margin-top:14px"><b>iPhone</b>: in Safari, tap Share, then « Add to Home Screen », then open the app from its icon. It then works offline.</div>
+      <div class="cur"><b>Android</b>: in Chrome, tap the ⋮ menu, then « Add to Home screen ».</div>`;
     return "";
   }
   // Branche les boutons présents dans la page affichée (les identifiants sont uniques)
@@ -1685,13 +1689,13 @@
     on("stMode", "onclick", () => modeSheet());
     on("stCurs", "onclick", () => currencySheet());
     on("stNisab", "onchange", async () => { await saveSettings({ nisabRef: $("stNisab").value }); renderAll(); });
-    on("stDebt", "onchange", async () => { await saveSettings({ debtMode: $("stDebt").value }); renderAll(); toast("Réglage enregistré"); });
+    on("stDebt", "onchange", async () => { await saveSettings({ debtMode: $("stDebt").value }); renderAll(); toast("Setting saved"); });
     on("pkAdd", "onclick", () => passkey.register());
-    on("stDelay", "onchange", () => { appLock.patch({ delay: Number($("stDelay").value) }); toast("Réglage enregistré"); });
+    on("stDelay", "onchange", () => { appLock.patch({ delay: Number($("stDelay").value) }); toast("Setting saved"); });
     on("stPin", "onclick", () => appLock.open("setup"));
     on("stFace", "onclick", () => { appLock.patch({ face: !appLock.faceOn() }); settingsSheet("securite"); });
     on("syncNow", "onclick", () => cloud.syncNow(false));
-    on("logout", "onclick", async () => { if (!confirm("Se déconnecter ? Les données de cet appareil seront effacées (elles restent sur ton compte).")) return; closeSheet(); await cloud.signOut(); });
+    on("logout", "onclick", async () => { if (!confirm("Sign out ? Les données de cet appareil seront effacées (elles restent sur ton compte).")) return; closeSheet(); await cloud.signOut(); });
     on("exportBtn", "onclick", () => {
       const data = { app: "zakat", version: 1, exportedAt: new Date().toISOString(), accounts: S.accounts, loans: S.loans, payments: S.payments, debts: S.debts, charges: S.charges, years: S.years, settings: S.settings };
       const a = document.createElement("a");
