@@ -1643,7 +1643,7 @@
       </div>
       <div class="note" style="margin:6px 2px 6px;font-weight:700;color:var(--fg)">Application</div>
       <div class="list" style="margin-bottom:12px">
-        ${row("appli", "info", "About the app", "Version 20 · update, install")}
+        ${row("appli", "info", "About the app", "Version 21 · update, install")}
       </div>`);
     $("sheet").querySelectorAll("[data-page]").forEach(b => (b.onclick = () => settingsSheet(b.dataset.page)));
   }
@@ -1680,7 +1680,7 @@
       ${t === "night" ? `<div class="nightrow"><label>Dark from<input id="nFrom" type="time" value="${n.from}"></label><label>to<input id="nTo" type="time" value="${n.to}"></label></div>` : ""}`;
     }
     if (page === "appli") return `<h3>About the app</h3>
-      <div class="cur">Version <b>20</b></div>
+      <div class="cur">Version <b>21</b></div>
       <button class="btn ghost" id="forceUpdate" style="width:100%">Force update</button>
       <div class="cur" style="margin-top:14px"><b>iPhone</b>: in Safari, tap Share, then « Add to Home Screen », then open the app from its icon. It then works offline.</div>
       <div class="cur"><b>Android</b>: in Chrome, tap the ⋮ menu, then « Add to Home screen ».</div>`;
