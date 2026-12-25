@@ -836,7 +836,7 @@
     }).join("") || `<div class="item empty">Ajoute ton premier compte avec le bouton en bas.</div>`;
     $("p-comptes").innerHTML = twoCol(`
       <div class="hero">
-        <div class="top"><span class="lbl">Total de mes comptes</span><button class="linkish" id="balEye" type="button" aria-pressed="${hideBal}">${hideBal ? "Afficher les soldes" : "Masquer les soldes"}</button></div>
+        <div class="top"><span class="lbl">Total de mes comptes</span><button id="balEye" type="button" aria-label="${hideBal ? "Afficher les soldes" : "Masquer les soldes"}" aria-pressed="${hideBal}" style="border:0;background:none;padding:6px;color:var(--hero-muted);display:flex;align-items:center">${hideBal ? `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22"/></svg>` : `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`}</button></div>
         <div class="big">${total == null ? "…" : bal(total)}</div>
         <div class="line"><span>Soit environ</span><b>${otherVal == null ? "…" : bal(otherVal, other)}</b></div>
         <div class="line"><span>Crédits (argent qu'on me doit)</span><b>${r ? bal(r.loansRef) : "…"}</b></div>
@@ -1643,7 +1643,7 @@
       </div>
       <div class="note" style="margin:6px 2px 6px;font-weight:700;color:var(--fg)">Application</div>
       <div class="list" style="margin-bottom:12px">
-        ${row("appli", "info", "About the app", "Version 21 · update, install")}
+        ${row("appli", "info", "About the app", "Version 22 · update, install")}
       </div>`);
     $("sheet").querySelectorAll("[data-page]").forEach(b => (b.onclick = () => settingsSheet(b.dataset.page)));
   }
@@ -1680,7 +1680,7 @@
       ${t === "night" ? `<div class="nightrow"><label>Dark from<input id="nFrom" type="time" value="${n.from}"></label><label>to<input id="nTo" type="time" value="${n.to}"></label></div>` : ""}`;
     }
     if (page === "appli") return `<h3>About the app</h3>
-      <div class="cur">Version <b>21</b></div>
+      <div class="cur">Version <b>22</b></div>
       <button class="btn ghost" id="forceUpdate" style="width:100%">Force update</button>
       <div class="cur" style="margin-top:14px"><b>iPhone</b>: in Safari, tap Share, then « Add to Home Screen », then open the app from its icon. It then works offline.</div>
       <div class="cur"><b>Android</b>: in Chrome, tap the ⋮ menu, then « Add to Home screen ».</div>`;
