@@ -814,6 +814,10 @@
     return i < 0 ? `<div class="cols"><div class="col-a">${html}</div></div>`
       : `<div class="cols"><div class="col-a">${html.slice(0, i)}</div><div class="col-b">${html.slice(i)}</div></div>`;
   }
+  // Soldes masqués sur l'onglet Comptes (mémorisé sur cet appareil)
+  let hideBal = false;
+  try { hideBal = localStorage.getItem("zakat.hidebal") === "1"; } catch (_) {}
+  const bal = (cents, cur) => hideBal ? "•••• " + (SYM[cur || S.settings.ref] || cur) : money(cents, cur);
   function renderAccounts(r) {
     const ref = S.settings.ref, other = ref === "MAD" ? "EUR" : "MAD";
     const total = r ? r.accountsTotal : null;
@@ -824,20 +828,20 @@
         : `<span class="av soft">${esc(TYPES[a.type].slice(0, 2))}</span>`;
       const ex = r && r.excluded.find(e => e.id === a.id);
       let sub = a.type === "gold" ? `${String(a.grams).replace(".", ",")} g · ${a.carats} carats${a.usage === "worn" ? " · porté" : ""}`
-        : a.type === "silver" ? `${String(a.grams).replace(".", ",")} g` : a.currency !== ref ? money(a.cents, a.currency) : TYPES[a.type];
+        : a.type === "silver" ? `${String(a.grams).replace(".", ",")} g` : a.currency !== ref ? bal(a.cents, a.currency) : TYPES[a.type];
       if (a.noZakat) sub += " · hors zakat"; else if (ex) sub += " · non soumis à la zakat";
       const val = accountValue(a);
       return `<button class="item" data-acc="${esc(a.id)}">${av}<span class="mid"><div>${esc(a.name)}</div><small>${esc(sub)}</small></span>
-        <span class="amt">${val == null ? "…" : money(val)}</span></button>`;
+        <span class="amt">${val == null ? "…" : bal(val)}</span></button>`;
     }).join("") || `<div class="item empty">Ajoute ton premier compte avec le bouton en bas.</div>`;
     $("p-comptes").innerHTML = twoCol(`
       <div class="hero">
-        <div class="top"><span class="lbl">Total de mes comptes</span></div>
-        <div class="big">${total == null ? "…" : money(total)}</div>
-        <div class="line"><span>Soit environ</span><b>${otherVal == null ? "…" : money(otherVal, other)}</b></div>
-        <div class="line"><span>Crédits (argent qu'on me doit)</span><b>${r ? money(r.loansRef) : "…"}</b></div>
-        <div class="line"><span>Patrimoine total</span><b>${r ? money(total + r.loansRef) : "…"}</b></div>
-        ${S.debts.some(d => d.cents > 0) ? `<div class="line"><span>Ce que je dois (crédits et dettes)</span><b>${r ? money(oweTotal()) : "…"}</b></div>` : ""}
+        <div class="top"><span class="lbl">Total de mes comptes</span><button class="linkish" id="balEye" type="button" aria-pressed="${hideBal}">${hideBal ? "Afficher les soldes" : "Masquer les soldes"}</button></div>
+        <div class="big">${total == null ? "…" : bal(total)}</div>
+        <div class="line"><span>Soit environ</span><b>${otherVal == null ? "…" : bal(otherVal, other)}</b></div>
+        <div class="line"><span>Crédits (argent qu'on me doit)</span><b>${r ? bal(r.loansRef) : "…"}</b></div>
+        <div class="line"><span>Patrimoine total</span><b>${r ? bal(total + r.loansRef) : "…"}</b></div>
+        ${S.debts.some(d => d.cents > 0) ? `<div class="line"><span>Ce que je dois (crédits et dettes)</span><b>${r ? bal(oweTotal()) : "…"}</b></div>` : ""}
       </div>
       ${ratesLine()}
       <h2>Mes comptes</h2>
@@ -851,6 +855,7 @@
         || `<div class="item empty">Aucun prêt en cours.</div>`}</div>
       ${r && S.loans.some(l => l.outstanding > 0) ? `<p class="note">Comptés dans la zakat : ${money(r.loansSure)} · hors zakat jusqu'au remboursement : ${money(r.loansRisky)}.</p>` : ""}`);
     $("accLoanHelp").onclick = () => helpSheet("loans");
+    $("balEye").onclick = () => { hideBal = !hideBal; try { localStorage.setItem("zakat.hidebal", hideBal ? "1" : "0"); } catch (_) {} renderAccounts(r); };
     $("p-comptes").querySelectorAll("[data-acc-loan]").forEach(b => (b.onclick = () => loanSheet(S.loans.find(l => l.id === b.dataset.accLoan))));
     $("p-comptes").querySelectorAll("[data-acc]").forEach(b => (b.onclick = () => accountSheet(S.accounts.find(a => a.id === b.dataset.acc))));
   }
