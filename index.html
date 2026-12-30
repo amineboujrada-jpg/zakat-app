@@ -62,7 +62,7 @@
   .tab { border: 0; background: transparent; border-radius: 12px; padding: 6px 2px 4px; font-weight: 700; font-size: 11.5px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; }
   .tab svg { width: 24px; height: 24px; flex: none; }
   .tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
-  .subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--surface-2); border-radius: 12px; padding: 4px; margin: 0 0 14px; }
+  .subtabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; background: var(--surface-2); border-radius: 12px; padding: 4px; margin: 0 0 14px; }
   .subtabs button { border: 0; background: transparent; border-radius: 9px; padding: 9px 4px; font: inherit; font-weight: 700; font-size: 14px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 1px; }
   .subtabs button small { font-weight: 600; font-size: 12px; }
   .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--surface-2); border-radius: 12px; padding: 4px; margin-bottom: 4px; }
@@ -659,15 +659,15 @@
 
   // ---------- Onglet Crédits › Je dois ----------
   let credSeg = "owed";
-  try { credSeg = localStorage.getItem("zakat.credseg") === "owe" ? "owe" : "owed"; } catch (_) {}
-  const segHtml = () => `<div class="subtabs"><button data-seg="owed" aria-pressed="${credSeg === "owed"}">On me doit</button><button data-seg="owe" aria-pressed="${credSeg === "owe"}">Je dois</button></div>`;
+  try { const sv = localStorage.getItem("zakat.credseg"); credSeg = ["owe", "done"].includes(sv) ? sv : "owed"; } catch (_) {}
+  const segHtml = () => `<div class="subtabs"><button data-seg="owed" aria-pressed="${credSeg === "owed"}">On me doit</button><button data-seg="owe" aria-pressed="${credSeg === "owe"}">Je dois</button><button data-seg="done" aria-pressed="${credSeg === "done"}">Remboursés</button></div>`;
   function bindSeg(P) {
     P.querySelectorAll("[data-seg]").forEach(b => (b.onclick = () => { credSeg = b.dataset.seg; try { localStorage.setItem("zakat.credseg", credSeg); } catch (_) {} setFab(); renderAll(); }));
   }
   function renderOwe(r) {
     const total = oweTotal(), today = todayIso();
     const monthly = credits().reduce((s, d) => s + (toRef(Math.min(d.monthly, d.cents), d.currency) || 0), 0);
-    const cards = S.debts.map(d => {
+    const cards = S.debts.filter(d => d.cents > 0).map(d => {
       const isCredit = d.kind === "credit" && d.monthly > 0, left = isCredit ? creditLeft(d) : 0;
       const last = isCredit && d.cents > 0 && d.next ? Z.dueDates({ freq: "monthly", day: d.day, start: d.next }, d.next, "9999-12-31", left).pop() : null;
       const late = isCredit && creditPending(d, today).length;
@@ -683,7 +683,7 @@
           <span>${d.cents > 0 ? `<button class="linkish" data-dpay="${esc(d.id)}">${isCredit ? "Mensualité payée" : "Rembourser"}</button> · ` : ""}<button class="linkish" data-dedit="${esc(d.id)}">Modifier</button></span></div>
         ${hist ? `<div class="hist">${hist}</div>` : ""}
       </div>`;
-    }).join("") || `<div class="list"><div class="item empty">Aucun crédit ni dette enregistré.</div></div>`;
+    }).join("") || `<div class="list"><div class="item empty">Aucun crédit ni dette en cours.</div></div>`;
     $("p-credits").innerHTML = twoCol(`${segHtml()}
       <div class="hero">
         <div class="top"><span class="lbl">Ce que je dois</span></div>
@@ -860,6 +860,22 @@
     $("p-comptes").querySelectorAll("[data-acc]").forEach(b => (b.onclick = () => accountSheet(S.accounts.find(a => a.id === b.dataset.acc))));
   }
 
+  function renderDone(r) {
+    const loans = S.loans.filter(l => l.outstanding <= 0);
+    const debts = S.debts.filter(d => d.cents <= 0);
+    const row = (name, sub, amt, attr) => `<button class="item" ${attr}><span class="mid"><div>${esc(name)}</div><small>${sub}</small></span><span class="amt">${amt}</span></button>`;
+    const loanRows = loans.map(l => row(l.name, "Prêt accordé le " + dfr(l.date) + " · remboursé", money(l.initial, l.currency), `data-edit-loan="${esc(l.id)}"`)).join("");
+    const debtRows = debts.map(d => row(d.name, (d.kind === "credit" ? "Crédit" : "Dette") + " · soldé", money(d.initial || 0, d.currency), `data-dedit="${esc(d.id)}"`)).join("");
+    const body = loans.length + debts.length ? `<div class="list">${loanRows}${debtRows}</div>` : `<div class="list"><div class="item empty">Rien de remboursé pour l'instant.</div></div>`;
+    $("p-credits").innerHTML = twoCol(`${segHtml()}
+      <h2>Remboursés (${loans.length + debts.length})</h2>${body}
+      <p class="note">Ces lignes sont soldées. Elles restent ici avec leur historique, et la zakat déjà calculée n'est pas modifiée.</p>`);
+    const P = $("p-credits");
+    bindSeg(P);
+    P.querySelectorAll("[data-edit-loan]").forEach(b => (b.onclick = () => loanSheet(S.loans.find(l => l.id === b.dataset.editLoan))));
+    P.querySelectorAll("[data-dedit]").forEach(b => (b.onclick = () => debtSheet(S.debts.find(d => d.id === b.dataset.dedit))));
+  }
+
   const loanState = l => {
     if (l.outstanding <= 0) return ["ok", "Remboursé"];
     if (l.due) { const d = daysTo(l.due); if (d < 0) return ["late", "En retard"]; if (d <= 7) return ["soon", "Bientôt"]; }
@@ -867,9 +883,10 @@
   };
   function renderLoans(r) {
     if (credSeg === "owe") return renderOwe(r);
+    if (credSeg === "done") return renderDone(r);
     const active = S.loans.filter(l => l.outstanding > 0);
     const alerts = active.filter(l => { const s = loanState(l); return s && (s[0] === "late" || s[0] === "soon"); });
-    const cards = S.loans.map(l => {
+    const cards = S.loans.filter(l => l.outstanding > 0).map(l => {
       const st = loanState(l), repaid = l.initial - l.outstanding;
       const hist = (l.repayments || []).map(p => { const z = repayZakatOf(l, p);
         return `${dfr(p.date)} : ${money(p.cents, l.currency)} remboursés${z.cents ? ` · zakat ${money(z.cents, l.currency)} (${z.years} an${z.years > 1 ? "s" : ""})` : ""}`; }).join("<br>");
@@ -883,7 +900,7 @@
           <span>${l.outstanding > 0 ? `<button class="linkish" data-repay="${esc(l.id)}">Remboursement</button> · ` : ""}<button class="linkish" data-edit-loan="${esc(l.id)}">Modifier</button></span></div>
         ${hist ? `<div class="hist">${hist}</div>` : ""}
       </div>`;
-    }).join("") || `<div class="list"><div class="item empty">Aucun prêt enregistré.</div></div>`;
+    }).join("") || `<div class="list"><div class="item empty">Aucun prêt en cours.</div></div>`;
     $("p-credits").innerHTML = twoCol(`${segHtml()}
       <div class="hero">
         <div class="top"><span class="lbl">Argent qu'on me doit</span></div>
@@ -1643,7 +1660,7 @@
       </div>
       <div class="note" style="margin:6px 2px 6px;font-weight:700;color:var(--fg)">Application</div>
       <div class="list" style="margin-bottom:12px">
-        ${row("appli", "info", "About the app", "Version 22 · update, install")}
+        ${row("appli", "info", "About the app", "Version 23 · update, install")}
       </div>`);
     $("sheet").querySelectorAll("[data-page]").forEach(b => (b.onclick = () => settingsSheet(b.dataset.page)));
   }
@@ -1680,7 +1697,7 @@
       ${t === "night" ? `<div class="nightrow"><label>Dark from<input id="nFrom" type="time" value="${n.from}"></label><label>to<input id="nTo" type="time" value="${n.to}"></label></div>` : ""}`;
     }
     if (page === "appli") return `<h3>About the app</h3>
-      <div class="cur">Version <b>22</b></div>
+      <div class="cur">Version <b>23</b></div>
       <button class="btn ghost" id="forceUpdate" style="width:100%">Force update</button>
       <div class="cur" style="margin-top:14px"><b>iPhone</b>: in Safari, tap Share, then « Add to Home Screen », then open the app from its icon. It then works offline.</div>
       <div class="cur"><b>Android</b>: in Chrome, tap the ⋮ menu, then « Add to Home screen ».</div>`;
